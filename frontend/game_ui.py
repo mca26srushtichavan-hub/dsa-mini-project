@@ -3,7 +3,7 @@ import tkinter as tk
 import customtkinter as ctk
 
 from backend.arcade_games import (ArtifactSortSession, ARTIFACT_ROUND_SECONDS,
-                          WordPuzzleSession, PUZZLE_TIME_SECONDS)
+                                  SnakeSession, WordPuzzleSession, PUZZLE_TIME_SECONDS)
 from backend.maze_game import LostTempleMazeSession
 
 
@@ -20,10 +20,11 @@ class ArcadeWindow(ctk.CTkToplevel):
         self.transient(parent)
         ctk.CTkLabel(self, text="BRAIN BREAK ARCADE", text_color="#69b8ff",
                      font=ctk.CTkFont(size=25, weight="bold")).pack(anchor="w", padx=24, pady=(24, 3))
-        ctk.CTkLabel(self, text="Pick a quick offline game. Your scores stay on this computer.",
+        ctk.CTkLabel(self, text="Pick a quick offline game and take a short brain break.",
                      text_color="#9da6bc").pack(anchor="w", padx=24, pady=(0, 17))
         self._game_card("LOST TEMPLE MAZE", "Explore a new maze, find the key, and escape. Use BFS hints when you need a route.", self.open_maze, "#493769")
         self._game_card("ARTIFACT SORT CHALLENGE", "Restore the collection: identify each relic, file it in the right category, and sort before the timer ends.", self.open_artifact_sort, "#82542c")
+        self._game_card("SNAKE", "Guide the snake to collect food. Avoid the walls and your tail; undo a move if needed.", self.open_snake, "#203b36")
         self._game_card("🔤  Word Scramble", "Unscramble the word from its clue. Undo guesses and build your score.", self.open_word_puzzle, "#27334a")
         ctk.CTkButton(self, text="Back to To-Do List", fg_color="transparent", text_color="#aeb7cc",
                       hover_color="#242938", command=self.destroy).pack(anchor="e", padx=24, pady=(0, 18))
@@ -38,6 +39,7 @@ class ArcadeWindow(ctk.CTkToplevel):
     def open_word_puzzle(self): WordPuzzleWindow(self, self.database)
     def open_maze(self): MazeWindow(self, self.database)
     def open_artifact_sort(self): ArtifactSortWindow(self, self.database)
+    def open_snake(self): SnakeWindow(self, self.database)
 
 
 class WordPuzzleWindow(ctk.CTkToplevel):
@@ -89,7 +91,9 @@ class WordPuzzleWindow(ctk.CTkToplevel):
         self.history = ctk.CTkScrollableFrame(self, fg_color="#151824", corner_radius=12, height=115); self.history.pack(fill="both", expand=True, padx=20, pady=8)
         actions = ctk.CTkFrame(self, fg_color="transparent"); actions.pack(fill="x", padx=20, pady=5)
         self.undo_button = ctk.CTkButton(actions, text="↶ Undo guess", fg_color="#34394c", command=self.undo); self.undo_button.pack(side="left")
-        self.next_button = ctk.CTkButton(actions, text="Next puzzle →", command=self.next_puzzle); self.next_button.pack(side="left", padx=8)
+        self.next_button = ctk.CTkButton(actions, text="Next word  →", fg_color="#246c9f",
+                                         hover_color="#3288bd", command=self.next_puzzle)
+        self.next_button.pack(side="left", padx=8)
         self.new_game_button = ctk.CTkButton(actions, text="New game", fg_color="#34394c", command=self.new_game); self.new_game_button.pack(side="left")
 
     def _refresh(self):
@@ -112,7 +116,7 @@ class WordPuzzleWindow(ctk.CTkToplevel):
             mark = "✓" if record["correct"] else "•"
             ctk.CTkLabel(self.history, text=f'{mark}  {record["guess"]}', text_color=color).pack(anchor="w", padx=10, pady=2)
         self.undo_button.configure(state="normal" if not session.undo_stack.is_empty() and not session.solved else "disabled")
-        self.next_button.configure(state="normal" if not session.puzzle_queue.is_empty() else "disabled")
+        self.next_button.configure(state="normal" if session.solved and not session.puzzle_queue.is_empty() else "disabled")
         self.new_game_button.configure(state="normal" if session.puzzle_queue.is_empty() and session.solved else "disabled")
         self.submit_button.configure(state="normal" if not session.solved else "disabled")
 
@@ -125,7 +129,7 @@ class WordPuzzleWindow(ctk.CTkToplevel):
             self.guess_entry.delete(0, "end")
             if correct:
                 self._cancel_countdown()
-                self.message.configure(text="Correct! Puzzle solved.", text_color="#56d6ae")
+                self.message.configure(text="Correct! Click Next word to continue.", text_color="#56d6ae")
             else:
                 self.message.configure(text="Not quite — try again, or undo that guess.", text_color="#ff858d")
             self._refresh()
@@ -138,6 +142,9 @@ class WordPuzzleWindow(ctk.CTkToplevel):
         self._refresh()
 
     def next_puzzle(self):
+        if not self.session.solved:
+            self.message.configure(text="Solve the current word before moving on.", text_color="#edb957")
+            return
         self._cancel_countdown()
         if self.advance_after_id is not None:
             self.after_cancel(self.advance_after_id)
@@ -208,6 +215,175 @@ class WordPuzzleWindow(ctk.CTkToplevel):
             try: self.after_cancel(self.advance_after_id)
             except tk.TclError: pass
             self.advance_after_id = None
+        self.destroy()
+
+
+class SnakeWindow(ctk.CTkToplevel):
+    """Responsive Snake game with pause, restart, keyboard, and undo controls."""
+    def __init__(self, parent, database):
+        super().__init__(parent)
+        self.database = database
+        self.session = SnakeSession(database)
+        self.running = False
+        self.after_id = None
+        self.title("Snake")
+        self.geometry("1000x760")
+        self.minsize(720, 600)
+        self.resizable(True, True)
+        self.after(100, lambda: self.state("zoomed"))
+        self.configure(fg_color="#10121a")
+        self.transient(parent)
+        self._build()
+        self._draw()
+        self.bind("<KeyPress>", self.on_key)
+        self.protocol("WM_DELETE_WINDOW", self.close)
+        self.focus_force()
+        self.grab_set()
+
+    def _build(self):
+        self.grid_columnconfigure(0, weight=1)
+        self.grid_rowconfigure(2, weight=1)
+        ctk.CTkLabel(self, text="SNAKE", text_color="#72e0b8",
+                     font=ctk.CTkFont(size=28, weight="bold")).grid(
+                         row=0, column=0, sticky="w", padx=22, pady=(17, 1))
+        ctk.CTkLabel(self, text="Collect food, grow longer, and avoid the walls and your own tail.",
+                     text_color="#aab3c7").grid(row=1, column=0, sticky="w", padx=22, pady=(0, 8))
+        self.canvas = tk.Canvas(self, bg="#0c1418", highlightthickness=1,
+                                highlightbackground="#345247")
+        self.canvas.grid(row=2, column=0, sticky="nsew", padx=20, pady=5)
+        self.canvas.bind("<Configure>", lambda _event: self._draw())
+
+        footer = ctk.CTkFrame(self, fg_color="#1a2526", corner_radius=13)
+        footer.grid(row=3, column=0, sticky="ew", padx=20, pady=(6, 16))
+        footer.grid_columnconfigure(0, weight=1)
+        self.score_label = ctk.CTkLabel(footer, text="SCORE  0", text_color="#72e0b8",
+                                        font=ctk.CTkFont(size=18, weight="bold"))
+        self.score_label.grid(row=0, column=0, sticky="w", padx=14, pady=(9, 2))
+        self.status_label = ctk.CTkLabel(footer, text="Ready — press Start, then use arrow keys or WASD.",
+                                         text_color="#c3d1cb", anchor="w")
+        self.status_label.grid(row=1, column=0, sticky="ew", padx=14, pady=(0, 8))
+
+        controls = ctk.CTkFrame(footer, fg_color="transparent")
+        controls.grid(row=0, column=1, rowspan=2, sticky="e", padx=10, pady=8)
+        self.play_button = ctk.CTkButton(controls, text="Start", width=90,
+                                         fg_color="#24795d", hover_color="#319875",
+                                         command=self.toggle)
+        self.play_button.grid(row=0, column=0, padx=3, pady=3)
+        ctk.CTkButton(controls, text="Undo", width=80, fg_color="#34394c",
+                      command=self.undo).grid(row=0, column=1, padx=3, pady=3)
+        ctk.CTkButton(controls, text="Restart", width=90, fg_color="#34394c",
+                      command=self.restart).grid(row=0, column=2, padx=3, pady=3)
+        pad = ctk.CTkFrame(controls, fg_color="transparent")
+        pad.grid(row=0, column=3, padx=(8, 2), rowspan=2)
+        for text, name, row, column in (("↑", "Up", 0, 1), ("←", "Left", 1, 0),
+                                        ("↓", "Down", 1, 1), ("→", "Right", 1, 2)):
+            ctk.CTkButton(pad, text=text, width=38, height=30, fg_color="#263b36",
+                          hover_color="#365b4e", command=lambda value=name: self.turn(value)
+                          ).grid(row=row, column=column, padx=2, pady=2)
+
+    def on_key(self, event):
+        directions = {"Up": "Up", "Down": "Down", "Left": "Left", "Right": "Right",
+                      "w": "Up", "s": "Down", "a": "Left", "d": "Right"}
+        direction = directions.get(event.keysym)
+        if direction:
+            self.turn(direction)
+            return "break"
+
+    def turn(self, direction):
+        if self.session.queue_direction(direction):
+            self.status_label.configure(text=f"Turn queued: {direction}.", text_color="#a7d8bd")
+
+    def toggle(self):
+        if self.session.game_over:
+            self.status_label.configure(text="Game over — Undo a move or press Restart.", text_color="#ff858d")
+            return
+        self.running = not self.running
+        self.play_button.configure(text="Pause" if self.running else "Resume")
+        self.status_label.configure(text="Playing" if self.running else "Paused",
+                                     text_color="#72e0b8" if self.running else "#edb957")
+        if self.running:
+            self._schedule_tick()
+        else:
+            self._cancel_tick()
+
+    def _schedule_tick(self):
+        if self.running and self.after_id is None:
+            self.after_id = self.after(135, self._tick)
+
+    def _cancel_tick(self):
+        if self.after_id is not None:
+            try:
+                self.after_cancel(self.after_id)
+            except tk.TclError:
+                pass
+            self.after_id = None
+
+    def _tick(self):
+        self.after_id = None
+        if not self.running:
+            return
+        alive = self.session.tick()
+        self._draw()
+        if alive:
+            self._schedule_tick()
+        else:
+            self.running = False
+            self.play_button.configure(text="Start")
+            self.status_label.configure(text="Game over — Undo a move or press Restart.", text_color="#ff858d")
+
+    def undo(self):
+        self.running = False
+        self._cancel_tick()
+        if self.session.undo_move():
+            self.play_button.configure(text="Resume")
+            self.status_label.configure(text="Last move undone — press Resume to continue.", text_color="#edb957")
+        else:
+            self.status_label.configure(text="No move to undo yet.", text_color="#edb957")
+        self._draw()
+
+    def restart(self):
+        self.running = False
+        self._cancel_tick()
+        self.session = SnakeSession(self.database)
+        self.play_button.configure(text="Start")
+        self.status_label.configure(text="New game ready — press Start.", text_color="#c3d1cb")
+        self._draw()
+
+    def _draw(self):
+        if not hasattr(self, "canvas"):
+            return
+        canvas = self.canvas
+        canvas.delete("all")
+        width = max(canvas.winfo_width(), 480)
+        height = max(canvas.winfo_height(), 336)
+        cell = min(width / self.session.columns, height / self.session.rows)
+        board_width = cell * self.session.columns
+        board_height = cell * self.session.rows
+        left = (width - board_width) / 2
+        top = (height - board_height) / 2
+        for column in range(self.session.columns + 1):
+            x = left + column * cell
+            canvas.create_line(x, top, x, top + board_height, fill="#1d302c")
+        for row in range(self.session.rows + 1):
+            y = top + row * cell
+            canvas.create_line(left, y, left + board_width, y, fill="#1d302c")
+        if self.session.food:
+            x, y = self.session.food
+            inset = max(3, cell * .16)
+            canvas.create_oval(left + x*cell + inset, top + y*cell + inset,
+                               left + (x+1)*cell - inset, top + (y+1)*cell - inset,
+                               fill="#ff7185", outline="")
+        for index, (x, y) in enumerate(self.session.body_positions()):
+            inset = max(2, cell * .08)
+            color = "#a8ff75" if index == 0 else "#56d6ae"
+            canvas.create_rectangle(left + x*cell + inset, top + y*cell + inset,
+                                    left + (x+1)*cell - inset, top + (y+1)*cell - inset,
+                                    fill=color, outline="")
+        self.score_label.configure(text=f"SCORE  {self.session.score}")
+
+    def close(self):
+        self.running = False
+        self._cancel_tick()
         self.destroy()
 
 

@@ -19,5 +19,5 @@
 17. **What is merge sort's time complexity?** O(n log n).
 18. **Which fields can be sorted?** Priority, due date, and creation date.
 19. **What does parameterized SQL mean?** Values are supplied separately from the SQL statement using placeholders.
-20. **How can you demonstrate the project?** Add and sort tasks, complete one, delete and undo another, then open Game Arcade. In Artifact Sort Challenge, classify the six relics, use Undo, and press Sort. In Lost Temple Maze, use the BFS hint and move Undo, collect the key, and escape. You can also demonstrate the timed Word Scramble.
+20. **How can you demonstrate the project?** Add and sort tasks, complete one, delete and undo another, then open Game Arcade. In Artifact Sort Challenge, classify the six relics, use Undo, and press Sort. In Lost Temple Maze, use the BFS hint and move Undo, collect the key, and escape. You can also demonstrate the timed Word Scramble and Snake controls.
 

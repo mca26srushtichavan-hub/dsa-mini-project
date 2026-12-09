@@ -8,7 +8,7 @@ Everyday work, study, and personal tasks are easy to forget when they are tracke
 
 ## Objectives and scope
 
-The project demonstrates practical task CRUD, dashboard counts, a completion progress bar, a seven-day completion chart, title search, a Due today shortcut, status/category/priority filters, sorting, deletion undo, FIFO pending-task viewing, and local persistence. Its offline Game Arcade includes Lost Temple Maze, Artifact Sort Challenge, and Word Scramble. The desktop app runs on Windows; the companion page is sized for phones and can be opened on a phone and computer on the same private Wi-Fi. It does not use cloud sync or accounts.
+The project demonstrates practical task CRUD, dashboard counts, a completion progress bar, a seven-day completion chart, title search, a Due today shortcut, status/category/priority filters, sorting, deletion undo, FIFO pending-task viewing, and local persistence. Its offline Game Arcade includes Lost Temple Maze, Artifact Sort Challenge, Word Scramble, and Snake. The desktop app runs on Windows; the companion page is sized for phones and can be opened on a phone and computer on the same private Wi-Fi. It does not use cloud sync or accounts.
 
 ## Requirements and technologies
 
@@ -20,7 +20,7 @@ The project demonstrates practical task CRUD, dashboard counts, a completion pro
 
 `frontend/` contains the desktop UI, game UI, and phone companion. `backend/` contains task and game logic. `database/` owns SQLite persistence. `dsa/` contains the custom data structures and merge sort. `shared/` contains shared validation and constants. `main.py` starts the desktop app, and `tests/` contains the automated tests.
 
-`frontend/game_ui.py`, `backend/maze_game.py`, and `backend/arcade_games.py` implement the Game Arcade. Lost Temple Maze generates a fresh maze with depth-first search backed by the custom stack and hash table. Breadth-first search uses the custom queue and hash tables to find a route to the key or exit; the custom linked list stores the reference path and move history, while a stack powers Undo. Artifact Sort Challenge gives players 45 seconds to classify six relics. A queue deals the shuffled relics, hash tables look up their categories and track inventory, linked lists store the archive bins and move history, a stack powers Undo, and merge sort orders the submitted collection before scoring. Word Scramble draws from 122 offline word-and-clue pairs, shuffles them, and remembers started words in SQLite so New Game and app restarts avoid repeats until the full bank has been used. Each word gets 30 seconds; timeout advances through the FIFO queue to a new word. It uses a linked list of guesses, a stack to undo incorrect guesses, and a hash table for answer lookup. Arcade games open maximized on the desktop.
+`frontend/game_ui.py`, `backend/maze_game.py`, and `backend/arcade_games.py` implement the Game Arcade. Lost Temple Maze generates a fresh maze with depth-first search backed by the custom stack and hash table. Breadth-first search uses the custom queue and hash tables to find a route to the key or exit; the custom linked list stores the reference path and move history, while a stack powers Undo. Artifact Sort Challenge gives players 45 seconds to classify six relics. A queue deals the shuffled relics, hash tables look up their categories and track inventory, linked lists store the archive bins and move history, a stack powers Undo, and merge sort orders the submitted collection before scoring. Word Scramble draws from 122 offline word-and-clue pairs, shuffles them, and remembers started words in SQLite so New Game and app restarts avoid repeats until the full bank has been used. Each word gets 30 seconds; timeout advances through the FIFO queue to a new word, and a Next word button is enabled after a correct answer. It uses a linked list of guesses, a stack to undo incorrect guesses, and a hash table for answer lookup. Snake uses a linked list for the body, a queue for buffered turns, a stack for move undo, and a hash table for occupied cells. Arcade games open maximized on the desktop.
 
 ## Repository layout
 
@@ -92,3 +92,10 @@ python -m unittest discover -s tests -v
 
 The tests use temporary databases and do not alter the application's real task file.
 
+# Browser demo deployment
+
+The desktop application remains available with `python main.py`. To run its browser demo locally, install `requirements.txt` and start `python web_app.py`, then visit `http://localhost:8000`.
+
+The browser demo reuses the Python task manager and DSA-backed games. Tasks are shared across visitors. Do not enter private information. The included free-host configuration stores SQLite under `/tmp`, so demo task changes may be cleared when the host restarts; use persistent storage before relying on it for real data.
+
+To publish the demo, push this project to the public GitHub repository, sign in to Render, choose **New → Blueprint**, connect the repository, and deploy the detected `render.yaml` service. Render will provide the `https://…onrender.com` link. The URL is created by Render after deployment; it cannot be generated from the GitHub repository link alone.
