@@ -48,7 +48,7 @@ class TodoApp(ctk.CTk):
                                             fg_color="#292d3b", hover_color="#3a4156",
                                             command=self.reload_tasks)
         self.refresh_button.grid(row=0, column=1, sticky="e", padx=(10, 0))
-        ctk.CTkLabel(main, text="A little progress adds up to a lot.", text_color="#9298aa").grid(row=1, column=0, sticky="w", pady=(2, 18))
+        ctk.CTkLabel(main, text="Deadlines are reminders. Click Complete when the task is finished.", text_color="#9298aa").grid(row=1, column=0, sticky="w", pady=(2, 18))
         self.stats = ctk.CTkFrame(main, fg_color="transparent"); self.stats.grid(row=2, column=0, sticky="ew", pady=(0, 18))
         self.insights = ctk.CTkFrame(main, fg_color="#171b27", corner_radius=16)
         self.insights.grid(row=3, column=0, sticky="ew", pady=(0, 16))
@@ -74,7 +74,7 @@ class TodoApp(ctk.CTk):
         self.today_button = ctk.CTkButton(filters, text="Due today", width=100, height=32, command=self.toggle_today,
                                           fg_color="#302743", hover_color="#46345e")
         self.today_button.pack(side="left", padx=(0, 8))
-        self.status_filter = ctk.CTkOptionMenu(filters, values=["All", "Pending", "Completed"], command=lambda _v: self.refresh(), width=130); self.status_filter.pack(side="left", padx=(0, 8))
+        self.status_filter = ctk.CTkOptionMenu(filters, values=["All tasks", "Pending tasks", "Completed tasks"], command=lambda _v: self.refresh(), width=150); self.status_filter.pack(side="left", padx=(0, 8))
         self.category_filter = ctk.CTkOptionMenu(filters, values=["All", *CATEGORIES], command=lambda _v: self.refresh(), width=130); self.category_filter.pack(side="left", padx=8)
         self.priority_filter = ctk.CTkOptionMenu(filters, values=["All", *PRIORITIES], command=lambda _v: self.refresh(), width=115); self.priority_filter.pack(side="left", padx=8)
         self.sort_filter = ctk.CTkOptionMenu(filters, values=["Created", "Priority", "Deadline"], command=lambda _v: self.refresh(), width=130); self.sort_filter.pack(side="left", padx=8)
@@ -96,14 +96,20 @@ class TodoApp(ctk.CTk):
         self.progress_caption.configure(text=f'{stats["completed"]} of {stats["total"]} tasks complete')
         self._draw_activity()
         sort_map = {"Created": "created_at", "Priority": "priority", "Deadline": "due_date"}
-        tasks = self.manager.query(self.search.get(), self.status_filter.get(), self.category_filter.get(), self.priority_filter.get(), sort_map[self.sort_filter.get()])
+        status_map = {"All tasks": "All", "Pending tasks": "Pending", "Completed tasks": "Completed"}
+        tasks = self.manager.query(self.search.get(), status_map[self.status_filter.get()], self.category_filter.get(), self.priority_filter.get(), sort_map[self.sort_filter.get()])
         if self.today_only:
             today = date.today().isoformat()
             tasks = [task for task in tasks if task.get("due_date") == today]
         self._db_snapshot = self._task_snapshot(self.manager.all_tasks())
         for child in self.list_frame.winfo_children(): child.destroy()
+        ctk.CTkLabel(self.list_frame, text=f'{self.status_filter.get()}  ·  {len(tasks)} shown',
+                     text_color="#aeb7ca", font=ctk.CTkFont(size=12, weight="bold")).pack(anchor="w", padx=12, pady=(10, 2))
         if not tasks:
-            ctk.CTkLabel(self.list_frame, text="No tasks match. Add one to get started.", text_color="#a0a6b5").pack(pady=50)
+            empty_text = {"All tasks": "No tasks yet. Add one to get started.",
+                          "Pending tasks": "No pending tasks. New tasks will appear here.",
+                          "Completed tasks": "No completed tasks yet. Click Complete on a finished task."}[self.status_filter.get()]
+            ctk.CTkLabel(self.list_frame, text=empty_text, text_color="#a0a6b5").pack(pady=35)
         for task in tasks:
             self._task_card(task)
 
@@ -187,7 +193,7 @@ class TodoApp(ctk.CTk):
         timer.grid(row=2, column=0, sticky="ew", padx=14, pady=(0, 10))
         self.timer_labels[task["id"]] = (timer, task)
         actions = ctk.CTkFrame(card, fg_color="transparent"); actions.grid(row=1, column=2, rowspan=2, padx=9)
-        if task["status"] == "Pending": ctk.CTkButton(actions, text="✓", width=34, command=lambda i=task["id"]: self.complete(i)).pack(side="left", padx=3)
+        if task["status"] == "Pending": ctk.CTkButton(actions, text="Complete", width=78, command=lambda i=task["id"]: self.complete(i)).pack(side="left", padx=3)
         ctk.CTkButton(actions, text="Edit", width=48, fg_color="#33394a", command=lambda t=task: self.edit_dialog(t)).pack(side="left", padx=3)
         ctk.CTkButton(actions, text="×", width=34, fg_color="#633640", hover_color="#82434e", command=lambda i=task["id"]: self.delete(i)).pack(side="left", padx=3)
 
@@ -267,7 +273,10 @@ class TodoApp(ctk.CTk):
     def edit_dialog(self, task): self.task_dialog(task)
     def open_arcade(self): ArcadeWindow(self, self.manager.database)
     def complete(self, task_id):
-        try: self.manager.complete_task(task_id); self.refresh()
+        try:
+            self.manager.complete_task(task_id)
+            self.refresh()
+            messagebox.showinfo("Task completed", "Marked complete. Choose 'Completed tasks' in the status filter to view it.", parent=self)
         except (KeyError, sqlite3.Error) as error: messagebox.showerror("Task", str(error), parent=self)
     def delete(self, task_id):
         try:
